@@ -1,4 +1,16 @@
 
+### v1.06 (Freshtracks fork)
+  - Joins `master` and the live `v1.05` tag, which had split
+  - Security fixes from Carbone 3.8.2 to 3.9.2: JSON messages to the LibreOffice converter, no link updates when a template is opened, strict `extension`, size limit for unzipped templates, limits for `formatN`, `formatC`, `padl` and `padr`
+  - Dependencies updated. `html-minifier`, `jsdom`, `yazl` and `dayjs-timezone-iana-plugin` are no longer used. Node 22.12 or later is required
+  - Fix: `:html` keeps `&`, `<` and `>` escaped, "R&D" no longer corrupts Word files (from t7tran/carbone)
+  - Fix: crash with some invalid markers (from t7tran/carbone)
+  - Fix: `formatD` is right around daylight saving changes
+  - Fix: `drop(slide)` works in ODP templates, and so does `convCRLF`
+  - Fix: images in HTML reports are embedded, using only the files of that report
+  - Fix: crash after rendering xlsx and xml templates
+  - Mac: uses a separate `libreoffice-python` when there is one, as Carbone 3.9.2 does
+
 ### v3.5.6
   - Release June 12th 2024
   - Fix: removed the possibility of prototype pollution in formatters. This can only occur if the parent NodeJS application has the same security issue. CVSS:3.0/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:H/A:H.

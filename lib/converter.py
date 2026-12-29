@@ -1,15 +1,12 @@
 import os
 import sys
 import argparse
+import json
 import uno, unohelper
 import time
-import shlex
-import glob
-import base64
-import json
 from com.sun.star.beans import PropertyValue
 from com.sun.star.connection import NoConnectException
-from com.sun.star.document.UpdateDocMode import QUIET_UPDATE
+from com.sun.star.document.UpdateDocMode import NO_UPDATE
 from com.sun.star.lang import DisposedException, IllegalArgumentException
 from com.sun.star.io import IOException, XOutputStream
 from com.sun.star.script import CannotConvertException
@@ -23,10 +20,6 @@ nbConsecutiveAttemptOpeningDocument = 0
 nbConsecutiveAttemptOpeningDocumentMax = 10
 parser = argparse.ArgumentParser()
 parser.add_argument("-p", "--pipe")
-parser.add_argument("-i", "--input")
-parser.add_argument("-o", "--output")
-parser.add_argument("-f", "--format")
-parser.add_argument("-fo", "--formatOptions")
 
 
 def UnoProps(**args):
@@ -72,14 +65,21 @@ def retryloop(attempts, timeout, delay=1):
 
 def convert(message):
     global nbConsecutiveAttemptOpeningDocument
-    ### Parse the message
-    messageSplit = shlex.split(message)
-    fileOption = parser.parse_args(args=messageSplit)
+    ### Parse the JSON message
+    try:
+        # Remove trailing newline if present
+        message = message.rstrip('\n')
+        fileOption = json.loads(message)
+    except json.JSONDecodeError:
+        sendErrorOrExit('400')
+        return
 
     document = None
-    inputprops = UnoProps(Hidden=True, ReadOnly=True, UpdateDocMode=QUIET_UPDATE)
+    # NO_UPDATE: never resolve the links a template carries (linked sections, linked objects).
+    # Totals, indexes and pagination do not rely on it, they are refreshed explicitly below.
+    inputprops = UnoProps(Hidden=True, ReadOnly=True, UpdateDocMode=NO_UPDATE)
     cwd = unohelper.systemPathToFileUrl( os.getcwd() )
-    inputurl = unohelper.absolutize(cwd, unohelper.systemPathToFileUrl(fileOption.input))
+    inputurl = uno.systemPathToFileUrl(os.path.abspath(fileOption['inputFile']))
 
     try:
         document = desktop.loadComponentFromURL( inputurl , "_blank", 0, inputprops)
@@ -101,13 +101,6 @@ def convert(message):
         # the document doesn't implement the calculateAll interface
         pass
 
-    ### Update document links (update sub-documents)
-    try:
-        document.updateLinks()
-    except AttributeError:
-        # the document doesn't implement the XLinkUpdate interface
-        pass
-
     ### Update document indexes
     try:
         document.refresh()
@@ -120,75 +113,14 @@ def convert(message):
         for i in range(0, indexes.getCount()):
             indexes.getByIndex(i).update()
 
-    outputprops = UnoProps(FilterName=fileOption.format, Overwrite=True)
-    if fileOption.formatOptions != '':
-        outputprops += UnoProps(FilterOptions=fileOption.formatOptions)
-    outputurl = unohelper.absolutize(cwd, unohelper.systemPathToFileUrl(fileOption.output) )
+    outputprops = UnoProps(FilterName=fileOption['format'], Overwrite=True)
+    if fileOption.get('formatOptions', '') != '':
+        outputprops += UnoProps(FilterOptions=fileOption['formatOptions'])
+    outputurl = uno.systemPathToFileUrl(os.path.abspath(fileOption['outputFile']))
+
 
     try:
-        # List files before conversion for debugging
-        if outputurl.endswith('.html'):
-          output_dir = os.path.dirname(outputurl.replace('file://', ''))
-          sys.stderr.write(f"DEBUG: Output directory: {output_dir}\n")
-          sys.stderr.write(f"DEBUG: Files before conversion: {os.listdir(output_dir)}\n")
-        
         document.storeToURL(outputurl, tuple(outputprops) )
-        
-        # Extract images after HTML conversion
-        extracted_images = {}
-        
-        if outputurl.endswith('.html'):
-          sys.stderr.write(f"DEBUG: Files after conversion: {os.listdir(output_dir)}\n")
-          sys.stderr.write(f"DEBUG: Looking for images in directory: {output_dir}\n")
-          
-          # Look for image files created alongside the HTML
-          for ext in ['*.png', '*.jpg', '*.jpeg', '*.gif']:
-            pattern = os.path.join(output_dir, ext)
-            sys.stderr.write(f"DEBUG: Searching pattern: {pattern}\n")
-            found_files = glob.glob(pattern)
-            sys.stderr.write(f"DEBUG: Found files for {ext}: {found_files}\n")
-            
-            for img_path in found_files:
-              img_name = os.path.basename(img_path)
-              try:
-                with open(img_path, 'rb') as img_file:
-                  img_data = img_file.read()
-                  img_base64 = base64.b64encode(img_data).decode('utf-8')
-                  
-                  # Determine MIME type based on extension
-                  ext_lower = os.path.splitext(img_name)[1].lower()
-                  if ext_lower in ['.jpg', '.jpeg']:
-                    mime_type = 'image/jpeg'
-                  elif ext_lower == '.png':
-                    mime_type = 'image/png'
-                  elif ext_lower == '.gif':
-                    mime_type = 'image/gif'
-                  else:
-                    mime_type = 'image/png'  # default
-                  
-                  extracted_images[img_name] = {
-                    'data': img_base64,
-                    'mime_type': mime_type
-                  }
-                # Remove the original file after extraction
-                os.unlink(img_path)
-                sys.stderr.write(f"DEBUG: Successfully processed and removed {img_name}\n")
-              except Exception as e:
-                sys.stderr.write(f"DEBUG: Error processing {img_name}: {e}\n")
-                pass  # Continue with other images if one fails
-          
-          sys.stderr.write(f"DEBUG: Total extracted images: {len(extracted_images)}\n")
-        
-        # Send response as JSON if we have extracted images, otherwise simple success
-        if extracted_images:
-          response = {
-            'success': True,
-            'extractedImages': extracted_images
-          }
-          send(json.dumps(response))
-        else:
-          send('200')
-          
     except:
         sendErrorOrExit('401') # could not convert document
         document.dispose()
@@ -197,7 +129,7 @@ def convert(message):
 
     document.dispose()
     document.close(True)
-    ### Document converted
+    send('200') ### Document converted
 
 
 def listen():
@@ -246,4 +178,5 @@ except KeyboardInterrupt:
     sys.exit(0)
   except SystemExit:
     os._exit(0)
+
 

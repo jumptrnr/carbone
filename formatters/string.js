@@ -1,10 +1,13 @@
 const toMd5 = require("./md5");
 const html2xml = require("../lib/html2xml");
 const sanitizeHtml = require("sanitize-html");
-const minify = require("html-minifier").minify;
+
+// `targetLength` of padl/padr can come from the data, it must stay bounded (security)
+const MAX_PAD_LENGTH = 10000;
 
 const LINEBREAK = {
   odt: "<text:line-break/>",
+  odp: "<text:line-break/>",
   docx: "</w:t><w:br/><w:t>",
 };
 
@@ -233,6 +236,9 @@ function substr(d, begin, end) {
  * @return {String} return the padded left string
  */
 function padl(d, targetLength, padString) {
+  if (targetLength > MAX_PAD_LENGTH) {
+    throw new Error("The target length cannot be greater than " + MAX_PAD_LENGTH);
+  }
   var _padString = " ";
   if (padString !== undefined) {
     _padString = padString;
@@ -265,6 +271,9 @@ function padl(d, targetLength, padString) {
  * @return {String} return the padded right string
  */
 function padr(d, targetLength, padString) {
+  if (targetLength > MAX_PAD_LENGTH) {
+    throw new Error("The target length cannot be greater than " + MAX_PAD_LENGTH);
+  }
   var _padString = " ";
   if (padString !== undefined) {
     _padString = padString;
@@ -307,6 +316,20 @@ const sanitizeOptions = {
   },
 };
 
+const BLOCK_TAG =
+  "address|article|aside|blockquote|br|dd|div|dl|dt|footer|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul";
+
+/**
+ * Collapse white space, and drop it around block tags. The input is already sanitized,
+ * so ">" only ever ends a tag.
+ */
+function collapseWhitespace(html) {
+  return html
+    .replace(/[ \t\r\n\f]+/g, " ")
+    .replace(new RegExp(` ?(</?(?:${BLOCK_TAG})(?: [^<>]*)?/?>) ?`, "g"), "$1")
+    .trim();
+}
+
 function flattenListItems(html) {
   return html.replace(/<li>([\s\S]*?)<\/li>/g, function (match, content) {
     // Remove nested lists first
@@ -327,7 +350,7 @@ function html(d) {
   if (!d) return "";
   const sanitized = sanitizeHtml(d, sanitizeOptions);
   const flatten = flattenListItems(sanitized);
-  const minified = minify(flatten, { collapseWhitespace: true });
+  const minified = collapseWhitespace(flatten);
   const processedHtml = processLists(minified);
   return "html:" + Buffer.from(processedHtml).toString("base64") + ":html";
 }
