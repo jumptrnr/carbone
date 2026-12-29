@@ -29,24 +29,21 @@
     "testal": "node al_test.js"
   },
   "dependencies": {
+    "@carboneio/yazl": "=3.3.2",
     "axios": "^1.7.4",
-    "dayjs": "=1.11.11",
-    "dayjs-timezone-iana-plugin": "=0.1.0",
-    "debug": "=4.3.5",
-    "html-minifier": "=4.0.0",
+    "dayjs": "=1.11.23",
+    "debug": "=4.4.3",
     "html2json": "=1.0.2",
-    "jsdom": "=24.1.1",
-    "sanitize-html": "=2.13.0",
+    "sanitize-html": "^2.19.0",
     "which": "=2.0.2",
-    "yauzl": "=2.10.0",
-    "yazl": "=2.5.1"
+    "yauzl": "=3.4.0"
   },
   "devDependencies": {
     "mocha": "=9.2.2",
     "pdf-visual-diff": "=0.9.0"
   },
   "engines": {
-    "node": ">= 12.14.0"
+    "node": ">= 22.12.0"
   },
   "packageManager": "yarn@4.6.0"
 }
